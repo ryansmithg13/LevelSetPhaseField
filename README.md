@@ -71,6 +71,54 @@ Mesh sensitivity of the reference: the tip deflection changes by less than 0.15%
 from 24 to 32 elements per cell, and by 0.07% from 16 to 24 for the 8-cells-high
 case, which uses 16 to limit memory (24 needs about 3 GB).
 
+## Thermomechanics
+
+`levelset_fe/thermal.py` adds `ThermalProperties` (conductivity tensor,
+volumetric heat capacity `ρc`, Voigt expansion vector) and `ThermalModel`.
+`ThermalModel` handles in-plane conduction with the same level-set phase
+quadrature. It supports areal (face) convection per phase and convection on a
+level-set interface such as the hole walls, using marching-squares segments.
+It has steady and implicit θ-method transient solvers. `FEModel(...,
+expansions=...)` adds the thermal-strain load, and stress and strain recovery
+with temperature (`thermal_load`, `centroid_stress(u, dT)`, ...).
+
+`homogenize()` returns `result.thermal` with three effective properties when
+the cell has `thermal` properties:
+
+* `K_eff`, from periodic unit-gradient solves;
+* `α_eff`, from a ΔT = 1 eigenstrain solve with zero macro strain: `α_eff = -S_eff σ̄_T`;
+* `(ρc)_eff`, the volume average.
+
+It also returns the interface length per area `P/A` when the cell has an
+`interface` level set. Tests check these against exact laminate results
+(parallel and series conductivity, Levin's formula for α) and against the
+rule that a single-phase porous solid keeps `α_eff = α`.
+
+### Fin-beam study (`run_thermomechanical.py`)
+
+The perforated Al beam (32x4 cells, a = t = 1 mm) acts as a cooling fin. Its
+root is held at T_b = 100 K above ambient and its outer edges are adiabatic.
+Both faces and the hole walls convect with h = 200 W/m²K, and the clamped root
+also takes the thermal expansion. The macro model uses `K_eff`, `(ρc)_eff`,
+`α_eff`, `C_eff` and the areal film coefficient `s_eff = 2hφ + h·t·P/A`. The
+analytical reference is the 1D fin `t k T'' = s T + t ρc Ṫ` with
+`k = K_eff[xx]`, plus free axial expansion `u = α_eff ∫T dx`.
+
+**Thermal transfer efficiency** is `η(r) = Q(r) / Q_solid`: the heat the beam
+dissipates, compared with the solid beam of the same envelope. `k_eff/k_s` and
+`k_eff/(φ k_s)` both fall monotonically with r, but the hole walls add
+convecting area, so η has an interior optimum. The sweep peaks at
+**r/a ≈ 0.17** with η ≈ 1.19. Full FE, macro FE and the 1D fin agree within
+0.16% on Q at every radius. At the optimum, the transient macro model matches
+the full model within 0.04%. See `results/thermal/sweep.md` and
+`results/thermal/comparison_r0.17.md`.
+
+```bash
+python run_thermomechanical.py --mode all --out results/thermal --figures results/thermal   # ~2 min
+python run_thermomechanical.py --mode steady --radius 0.3
+python run_thermomechanical.py --mode transient --radius 0.3 --t-end 40 --dt 0.02
+```
+
 ## Extension points
 
 * **Full Nye (6x6) tracking**: `ElasticTensor` already accepts 6x6 tensors and

@@ -95,8 +95,7 @@ def test_element_stiffness_rigid_modes_and_symmetry(element):
     xy = np.array([[0.0, 0.0], [2.0, 0.0], [2.0, 1.0], [0.0, 1.0]])
     pts, w = subcell_quadrature(1)
     k = ElementKernel.build(xy, pts, w, element)
-    K, _, _ = k.operators(ISO.stiffness[None], np.zeros((1, len(w)), dtype=int))
-    K = K[0]
+    K = k.operators(ISO.stiffness[None], np.zeros((1, len(w)), dtype=int)).K[0]
     np.testing.assert_allclose(K, K.T, atol=1e-9 * np.abs(K).max())
     ev = np.linalg.eigvalsh(K)
     assert np.sum(ev < 1e-8 * ev.max()) == 3  # two translations + rotation only
