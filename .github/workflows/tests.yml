@@ -18,3 +18,4 @@ jobs:
       - run: python run_comparison.py --quick --out /tmp/quick
       - run: python run_thermomechanical.py --mode all --radii 0.1 0.2 0.3 --elements-per-cell 6 --t-end 4 --dt 0.05 --out /tmp/thermal --figures /tmp/thermal
       - run: python run_insulation.py --quick --out /tmp/insulation --figures /tmp/insulation
+      - run: python run_rve_selection.py --quick --out /tmp/rve3d --figures /tmp/rve3d
