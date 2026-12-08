@@ -16,3 +16,4 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m pytest -q
       - run: python run_comparison.py --quick --out /tmp/quick
+      - run: python run_thermomechanical.py --mode all --radii 0.1 0.2 0.3 --elements-per-cell 6 --t-end 4 --dt 0.05 --out /tmp/thermal --figures /tmp/thermal
