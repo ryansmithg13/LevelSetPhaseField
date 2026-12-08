@@ -106,7 +106,7 @@ def rve_figure(path: Path):
     beam = PerforatedBeam(hole_radius=0.3)
     hom = homogenize_beam_cell(beam, solid, 96)
     model, S = hom.model, hom.compliance.copy()
-    S[np.abs(S) < 1e-9 * np.abs(S).max()] = 0.0
+    S[np.abs(S) < 1e-5 * np.abs(S).max()] = 0.0
 
     cases = [(0, 0, "unit macro strain E = [1, 0, 0]  →  local εxx"), (2, 2, "unit macro shear E = [0, 0, 1]  →  local γxy")]
     fig = plt.figure(figsize=(14, 5.2), layout="constrained")
@@ -129,7 +129,7 @@ def rve_figure(path: Path):
     ax.axis("off")
     c = hom.effective.engineering_constants_2d()
     rows = "\n".join("  [" + "  ".join(f"{1e6 * v:8.3f}" for v in row) + " ]" for row in S)
-    C = np.where(np.abs(hom.stiffness) < 1e-9 * np.abs(hom.stiffness).max(), 0.0, hom.stiffness)
+    C = np.where(np.abs(hom.stiffness) < 1e-5 * np.abs(hom.stiffness).max(), 0.0, hom.stiffness)
     Cr = "\n".join("  [" + "  ".join(f"{v / 1e3:7.2f}" for v in row) + " ]" for row in C)
     txt = (
         "Effective compliance S_eff  [10⁻⁶ MPa⁻¹]\n"
