@@ -21,6 +21,9 @@ element model of the structure, whose outer shape is itself a level set.
 | `levelset_fe/beam.py` | Euler-Bernoulli and Timoshenko cantilever solutions |
 | `levelset_fe/cantilever.py` | Perforated-beam geometry, full-geometry and homogenized (macro) cantilever models |
 | `levelset_fe/comparison.py`, `run_comparison.py` | Driver comparing full FE, macro FE and beam theory |
+| `levelset_fe/hex.py` | 3D H8 / H8 + incompatible-mode elements, level-set sub-cell quadrature, 6x6 periodic homogenization |
+| `levelset_fe/rve3d.py` | 3D RVE library: periodic cylindrical cutouts, mass-matched radii, numbered catalog |
+| `levelset_fe/selection.py`, `run_rve_selection.py` | Stress-driven RVE selection for a 3D cantilever; full FE vs macro FE vs beam theory |
 
 Conventions: strains use engineering shear (`[xx, yy, xy]` in 2D, Nye order
 `[xx, yy, zz, yz, xz, xy]` in 3D). Node `(i, j)` has id `j*(nx+1)+i`, and node
@@ -163,11 +166,53 @@ python run_insulation.py --mode all --out results/insulation --figures results/i
 python run_insulation.py --quick --out /tmp/ins --figures /tmp/ins                          # smoke run
 ```
 
+## 3D RVE library and stress-driven selection (`run_rve_selection.py`)
+
+**Library.** Periodic unit cubes have cylindrical cutouts described by level sets,
+`phi = min_s |(x - p - s) × d| - r` over the 27 nearest lattice images. There are
+12 geometries with 1 to 5 cylinders, along x, y and z and along inclined lattice
+directions ([110], [1-10], [101], [10-1] and the four <111>). Each geometry comes
+in two solid-fraction classes, φ* = 0.65 and 0.80, giving 24 numbered RVEs.
+
+The radius is solved so that the discretized cell has solid fraction φ* within
+5e-4. The 6x6 `C_eff` and `S_eff` come from periodic H8 homogenization:
+
+* 16³ elements with 4³ sub-cell points each;
+* plain H8 in cut elements and H8 + incompatible modes in solid ones;
+* six unit macro strains, solved with Jacobi-preconditioned CG, because SuperLU
+  fill-in grows too fast in 3D.
+
+The catalog is in `results/rve3d/catalog.{md,csv,json}`.
+
+**Selection rule.** Each cell of the macro cantilever takes the RVE that minimizes
+`σ:S_eff:σ`, where σ is the cell-averaged macro stress. Only RVEs of one
+solid-fraction class are compared, so every design has the same mass.
+Compliance alone would trivially pick the densest cell everywhere, and the driver
+shows that it does. After each reassignment the macro model is solved again,
+until no cell changes.
+
+**Verification.** For both the uniform baseline (`XYZ`) and the optimized
+design, three models are compared:
+
+* full FE of the actual cutout geometry, on the same 16³ mesh per cell as the
+  RVEs, with void elements dropped and the tip load applied through a one-layer
+  solid end plate;
+* the level-set macro FE with per-cell `C_eff`;
+* Euler-Bernoulli and Timoshenko with effective section properties per cell column.
+
+See `results/rve3d/selection.md`.
+
+```bash
+python run_rve_selection.py --out results/rve3d --figures results/rve3d   # ~10 min
+python run_rve_selection.py --quick --out /tmp/rve --figures /tmp/rve     # smoke run
+```
+
 ## Extension points
 
 * **Full Nye (6x6) tracking**: `ElasticTensor` already accepts 6x6 tensors and
-  `FEModel` reduces any material to plane stress through its compliance. A 3D
-  homogenizer can return a 6x6 `ElasticTensor` through the same `HomogenizationResult`.
+  `FEModel` reduces any material to plane stress through its compliance.
+  `hex.homogenize_3d` returns the full 6x6 `C_eff` of a 3D level-set cell, and
+  any hole indicator `(n, 3) points -> bool` can define a new RVE family.
 * **RVE generators / crystal plasticity**: the FE model only needs a phase
   map `(x, y) -> phase id` and a list of per-phase tensors, so grain maps
   (for example Voronoi tessellations with rotated anisotropic tensors) plug
