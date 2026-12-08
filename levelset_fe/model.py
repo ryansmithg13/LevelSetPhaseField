@@ -61,6 +61,7 @@ class FEModel:
         n_e = mesh.n_elements
         self.Ke = np.empty((n_e, 8, 8))
         self.Se = np.empty((n_e, 3, 8))  # element stress-integral operator
+        self.Be = np.empty((n_e, 3, 8))  # centroid strain operator
         self.Ce = np.empty((n_e, 3, 8))  # centroid stress operator
         self.area = np.empty(n_e)
         self.phase_fraction = np.empty((n_e, n_ph))  # area fraction of each phase per element
@@ -87,6 +88,7 @@ class FEModel:
                 K, S, R = kernel.operators(D, phase[local], self.thickness)
                 self.Ke[idx], self.Se[idx] = K, S
                 Bc = kernel.B_centroid if R is None else kernel.B_centroid[:, :8] + kernel.B_centroid[:, 8:] @ R
+                self.Be[idx] = Bc
                 self.Ce[idx] = D[self.centroid_phase[idx]] @ Bc
                 self.area[idx] = kernel.wdet.sum()
         self._K = None
@@ -144,6 +146,10 @@ class FEModel:
     def element_stress_integrals(self, u: np.ndarray) -> np.ndarray:
         """(n_e, 3) integral of stress over each element area (voids included)."""
         return np.einsum("eaj,ej->ea", self.Se, self.element_displacements(u))
+
+    def centroid_strain(self, u: np.ndarray) -> np.ndarray:
+        """(n_e, 3) strain [exx, eyy, gxy] at element centroids."""
+        return np.einsum("eaj,ej->ea", self.Be, self.element_displacements(u))
 
     def centroid_stress(self, u: np.ndarray) -> np.ndarray:
         return np.einsum("eaj,ej->ea", self.Ce, self.element_displacements(u))

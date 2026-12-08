@@ -34,6 +34,7 @@ pip install -r requirements.txt
 python -m pytest            # unit tests
 python run_comparison.py    # ~1 min, writes results/comparison.{md,csv} and plots
 python run_comparison.py --quick --out /tmp/quick   # smoke run
+python scripts/make_figures.py --out results   # beam response + RVE strain/compliance figures
 ```
 
 ## Comparison study
