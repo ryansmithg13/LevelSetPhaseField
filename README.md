@@ -14,7 +14,7 @@ element model of the structure, whose outer shape is itself a level set.
 |---|---|
 | `levelset_fe/materials.py` | `ElasticTensor`: Voigt stiffness/compliance, 3x3 (plane stress) or 6x6 (Nye), exact plane-stress reduction of 6x6 tensors |
 | `levelset_fe/levelset.py` | Signed level sets (`phi < 0` inside), boolean ops, phase maps `(x, y) -> phase index` |
-| `levelset_fe/mesh.py` | Structured Q4 meshes, documented 0-based node/element/DOF numbering |
+| `levelset_fe/mesh.py` | Structured Q4 meshes (uniform, or graded per cell via `tensor_mesh`), documented 0-based node/element/DOF numbering |
 | `levelset_fe/elements.py` | Q4 and Q4 + incompatible modes (QM6) kernels with sub-cell (finite-cell) level-set quadrature |
 | `levelset_fe/model.py` | `FEModel`: assembly, Dirichlet BCs, consistent edge loads, stress recovery and cell averaging |
 | `levelset_fe/homogenization.py` | Periodic unit-cell homogenization (Hill-Mandel energy average) |
@@ -117,6 +117,50 @@ the full model within 0.04%. See `results/thermal/sweep.md` and
 python run_thermomechanical.py --mode all --out results/thermal --figures results/thermal   # ~2 min
 python run_thermomechanical.py --mode steady --radius 0.3
 python run_thermomechanical.py --mode transient --radius 0.3 --t-end 40 --dt 0.02
+```
+
+### Insulation study (`run_insulation.py`)
+
+The same perforated Al beam (16x2 cells, a = t = 1 mm, L = 16 mm) is used as
+an insulator. The goal is to minimize the heat conducted along it subject to
+`E1_eff ≥ 5% E_s`. `E1 = 1/S11` is the in-plane axial modulus, which sets the
+axial and bending stiffness; `E2 = E1` by symmetry.
+
+* **Metric:** `Q/Q_solid`. `Q` is the heat that flows from the hot end
+  (`T_h = 100 K`) to the cold end (0 K) with adiabatic edges, faces and hole
+  walls. Convection is excluded on purpose. Side films would add face and
+  hole-wall losses to the hot-end heat, and those losses grow with `h` and with
+  the wall area the holes add, so perforation would be rewarded for something
+  other than insulation.
+* **Exact equivalence:** the end planes are cell boundaries and the cells are
+  mirror-symmetric, so the periodic unit-cell field solves the beam problem
+  exactly. Hence `Q/Q_solid = k_eff/k_s`, and the full model equals the
+  homogenized one up to discretization (a test checks this to 1e-8).
+* **Thin ligaments:** `Q` falls monotonically with `r`, so the constraint is
+  active and the optimum is the radius where `E1` reaches 5%. That happens
+  near the cell limit, with a ligament about 0.011a wide. To resolve it,
+  `homogenize(..., grading=...)` and the full model use meshes graded towards
+  the cell edges (`mesh.cell_graded_coordinates`, `tensor_mesh`).
+
+Results:
+
+* `E1/E_s = 5%` at **r/a = 0.4947**. The chosen optimum, on the feasible side,
+  is **r/a = 0.4946**, giving `Q/Q_solid = 0.0515` (homogenized) and `0.0518`
+  (full FE). At the optimum `E1/E_s = 0.0503`.
+* The shear modulus drops below 5% much earlier, at `r/a = 0.4285`. At the
+  optimum `G12/G_s = 0.0009`: shear loads the ligaments in bending, which
+  scales with the cube of the ligament width, while axial load stretches them,
+  which scales linearly.
+* Homogenized FE and the 1D bar match the full model within 0.8% on `Q` and
+  within 1.1% on the transient temperatures, cold-end heat and tip
+  displacement.
+
+See `results/insulation/sweep.md` (including the RVE mesh convergence near
+the ligament limit) and `results/insulation/comparison_r0.4946.md`.
+
+```bash
+python run_insulation.py --mode all --out results/insulation --figures results/insulation   # ~15 min
+python run_insulation.py --quick --out /tmp/ins --figures /tmp/ins                          # smoke run
 ```
 
 ## Extension points

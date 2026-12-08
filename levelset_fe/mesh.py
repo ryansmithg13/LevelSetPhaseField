@@ -84,10 +84,31 @@ def rectangular_mesh(lx: float, ly: float, nx: int, ny: int, origin=(0.0, 0.0)) 
         raise ValueError("nx and ny must be >= 1")
     x = origin[0] + np.linspace(0.0, lx, nx + 1)
     y = origin[1] + np.linspace(0.0, ly, ny + 1)
+    return tensor_mesh(x, y)
+
+
+def cell_graded_coordinates(n_cells: int, cell_size: float, per_cell: int, grading: float = 0.0, origin: float = 0.0):
+    """Node coordinates of ``n_cells`` cells, each split into ``per_cell`` intervals clustered
+    towards both cell edges. ``grading`` in [0, 1): 0 uniform, -> 1 cosine (Chebyshev) spacing.
+    Clustering at the edges resolves thin ligaments between holes centred in the cells."""
+    if not 0.0 <= grading < 1.0:
+        raise ValueError("grading must be in [0, 1)")
+    s = np.linspace(0.0, 1.0, per_cell + 1)
+    s = (1.0 - grading) * s + grading * 0.5 * (1.0 - np.cos(np.pi * s))
+    cells = origin + cell_size * (np.arange(n_cells)[:, None] + s[None, :-1])
+    return np.r_[cells.ravel(), origin + n_cells * cell_size]
+
+
+def tensor_mesh(x: np.ndarray, y: np.ndarray) -> StructuredMesh:
+    """Structured mesh on strictly increasing node coordinates ``x`` (nx+1) and ``y`` (ny+1)."""
+    x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
+    if np.any(np.diff(x) <= 0) or np.any(np.diff(y) <= 0):
+        raise ValueError("node coordinates must be strictly increasing")
+    nx, ny = len(x) - 1, len(y) - 1
     X, Y = np.meshgrid(x, y)  # row j = y index, so ravel gives j*(nx+1)+i
     nodes = np.column_stack([X.ravel(), Y.ravel()])
     i, j = np.meshgrid(np.arange(nx), np.arange(ny))
     i, j = i.ravel(), j.ravel()
     n0 = j * (nx + 1) + i
     elements = np.column_stack([n0, n0 + 1, n0 + nx + 2, n0 + nx + 1])
-    return StructuredMesh(nodes, elements, nx=nx, ny=ny, origin=tuple(origin), size=(lx, ly))
+    return StructuredMesh(nodes, elements, nx=nx, ny=ny, origin=(x[0], y[0]), size=(x[-1] - x[0], y[-1] - y[0]))
