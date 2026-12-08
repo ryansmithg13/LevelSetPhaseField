@@ -124,6 +124,7 @@ class TransientSolution:
     times: np.ndarray
     T: np.ndarray  # (n_saved, n_nodes)
     heat_input: np.ndarray  # heat supplied through fixed nodes at each saved time
+    group_heat: np.ndarray | None = None  # (n_saved, n_groups): heat supplied through each node group
 
 
 class ThermalModel:
@@ -233,8 +234,11 @@ class ThermalModel:
         theta: float = 1.0,
         save_every: int = 1,
         source: np.ndarray | None = None,
+        groups: Sequence[np.ndarray] = (),
     ) -> TransientSolution:
-        """Implicit theta-method (theta = 1 backward Euler, 0.5 Crank-Nicolson)."""
+        """Implicit theta-method (theta = 1 backward Euler, 0.5 Crank-Nicolson).
+
+        ``groups``: subsets of ``fixed_nodes`` whose supplied heat is also reported separately."""
         if not 0.5 <= theta <= 1.0:
             raise ValueError("theta must be in [0.5, 1] for unconditional stability")
         A, M = self.conductance(), self.capacity()
@@ -246,7 +250,10 @@ class ThermalModel:
         lu = spla.splu(lhs[free][:, free].tocsc())
         L_fc = lhs[free][:, fixed]
         T = np.array(T0, dtype=float)  # saved as given: a boundary step acts from t = 0+
-        times, hist, q = [0.0], [T.copy()], [float(np.sum((A @ T - f)[fixed]))]
+        groups = [np.asarray(g, dtype=np.intp) for g in groups]
+        r0 = A @ T - f
+        times, hist, q = [0.0], [T.copy()], [float(np.sum(r0[fixed]))]
+        gq = [[float(r0[g].sum()) for g in groups]]
         for n in range(1, n_steps + 1):
             t = n * dt
             Tn = T.copy()
@@ -254,13 +261,15 @@ class ThermalModel:
             r = rhs_op @ T + f
             Tn[free] = lu.solve(r[free] - L_fc @ Tn[fixed])
             # heat entering through the Dirichlet nodes, from the time-discrete balance
-            q_n = (lhs @ Tn - r)[fixed].sum()
+            res = lhs @ Tn - r
             T = Tn
             if n % save_every == 0 or n == n_steps:
                 times.append(t)
                 hist.append(T.copy())
-                q.append(float(q_n))
-        return TransientSolution(times=np.array(times), T=np.array(hist), heat_input=np.array(q))
+                q.append(float(res[fixed].sum()))
+                gq.append([float(res[g].sum()) for g in groups])
+        return TransientSolution(times=np.array(times), T=np.array(hist), heat_input=np.array(q),
+                                 group_heat=np.array(gq) if groups else None)
 
     def element_flux_integrals(self, T: np.ndarray) -> np.ndarray:
         return np.einsum("ean,en->ea", self.Qe, np.asarray(T)[self.mesh.elements])

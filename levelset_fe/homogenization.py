@@ -28,7 +28,7 @@ import scipy.sparse.linalg as spla
 
 from .levelset import LevelSet, PhaseMap
 from .materials import ElasticTensor
-from .mesh import StructuredMesh, rectangular_mesh
+from .mesh import StructuredMesh, cell_graded_coordinates, tensor_mesh
 from .model import FEModel
 from .thermal import ThermalModel, ThermalProperties
 
@@ -103,11 +103,15 @@ def affine_displacement(nodes: np.ndarray, strain: np.ndarray) -> np.ndarray:
     return u
 
 
-def homogenize(cell: UnitCell, n_elements=(48, 48), element: str = "hybrid", n_sub: int = 8) -> HomogenizationResult:
+def homogenize(cell: UnitCell, n_elements=(48, 48), element: str = "hybrid", n_sub: int = 8, grading: float = 0.0) -> HomogenizationResult:
+    """``grading`` > 0 clusters elements towards the cell edges (see ``cell_graded_coordinates``)."""
     ax, ay = cell.size
     nx, ny = n_elements
     area = ax * ay
-    mesh = rectangular_mesh(ax, ay, nx, ny, origin=cell.origin)
+    mesh = tensor_mesh(
+        cell_graded_coordinates(1, ax, nx, grading, cell.origin[0]),
+        cell_graded_coordinates(1, ay, ny, grading, cell.origin[1]),
+    )
     rel = mesh.nodes - np.asarray(cell.origin)
     thermal = None if cell.thermal is None else list(cell.thermal)
     if thermal is not None and len(thermal) != len(cell.materials):
